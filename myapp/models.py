@@ -5,12 +5,23 @@ import os
 import uuid
 import json
 import numpy as np
-from insightface.app import FaceAnalysis
-import cv2
 
-# Initialize InsightFace (CPU mode)
-face_model = FaceAnalysis()
-face_model.prepare(ctx_id=-1)
+try:
+    from insightface.app import FaceAnalysis
+    import cv2
+except ModuleNotFoundError:
+    FaceAnalysis = None
+    cv2 = None
+
+# Initialize InsightFace (CPU mode) when the dependency is available.
+face_model = None
+if FaceAnalysis is not None:
+    try:
+        face_model = FaceAnalysis()
+        face_model.prepare(ctx_id=-1)
+    except Exception as exc:
+        print(f"InsightFace initialization failed: {exc}")
+        face_model = None
 
 # --- Utility Functions ---
 
@@ -33,8 +44,13 @@ def get_criminal_image_path_right(instance, filename):
     return os.path.join("criminal_images", filename)
 
 def extract_face_encoding(image_path):
+    if face_model is None or cv2 is None:
+        raise RuntimeError("InsightFace is not installed or initialized. Install insightface to extract face encodings.")
+
     try:
         image = cv2.imread(image_path)
+        if image is None:
+            raise ValueError(f"Unable to read image: {image_path}")
         faces = face_model.get(image)
         if faces:
             return faces[0].embedding  # 512-d vector
@@ -71,7 +87,3 @@ class Criminal(models.Model):
                 self.face_encoding = json.dumps(encoding.tolist())
                 super().save(update_fields=['face_encoding'])
 
-from myapp.models import extract_face_encoding
-front_path = "C:\\Users\\csp\\Downloads\\shubhamfront.jpg"
-encodings = extract_face_encoding(front_path)
-print("Extracted nhew encoding:", encodings)
